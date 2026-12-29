@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - "tools/gen_profile_cage.py"
+      - "tools/brain.py"
       - ".github/workflows/profile-cage.yml"
 
 permissions:

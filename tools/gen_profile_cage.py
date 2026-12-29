@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """GitHub profile SVG for RuoqingHe / LingCage.
 
-Top: an agent sealed in a vat behind nested virtualization boundaries
-(silicon -> M/TSM -> HS/lingcore -> VS-VU/lingframe). Probes leave through
-the left, are trapped and emulated at the boundary, and drop into the
-logic-analyzer capture below, where EVAL_MODE never resolves.
+Top: V-1 of LingCage-intro, a brain in a vat. The instrument panel
+demonstrates evaluation detection and the intended guest and host views.
 Bottom: merged upstream PRs and a one-year contribution calendar split
 into LingCage work and everything else.
 
@@ -19,23 +17,24 @@ import argparse
 import datetime as dt
 import html
 import json
-import math
 import os
-import re
+import random
 import sys
 import time
 import urllib.parse
 import urllib.request
 
+if __package__:
+    from .brain import brain_svg
+else:
+    from brain import brain_svg
+
+
 # ---------------------------------------------------------------- tokens ----
 BG0, BG1 = "#06090d", "#0b1219"
 RULE, GRIDL = "#17242f", "#101a23"
-DIM, TXT, BRIGHT = "#4b6071", "#8fa6b6", "#d2e3ef"
-GREEN, AMBER, RED = "#35d69f", "#f0a23c", "#e85a68"
-BLUE = "#2f9bc9"
-EDGE = "#33506a"            # nested boundary outlines
-CORE = BLUE                 # lingcore's HS-mode boundary, keyed like
-                            # the green lingframe die and amber cage ring
+DIM, TXT, BRIGHT = "#8794a6", "#a6b6cc", "#d2e3ef"
+GREEN, BLUE = "#35d69f", "#2f9bc9"
 
 # green ramp = LingCage, blue ramp = everything else
 RAMP_LING = ["#0e1821", "#12463a", "#157159", "#1fa97c", "#48ecb0"]
@@ -47,8 +46,7 @@ CJK = ("'PingFang SC','Hiragino Sans GB','Microsoft YaHei',"
        "'Noto Sans CJK SC','Source Han Sans SC',sans-serif")
 
 W, H = 1200, 1056
-CL, CR = 110, 1172          # content column: everything aligns to these
-PAD = 28
+CL, CR = 28, W - 28
 
 UA = {"User-Agent": "profile-cage/2.0 (+github profile svg generator)"}
 
@@ -209,177 +207,364 @@ def line(x1, y1, x2, y2, stroke=RULE, sw=1, dash=None, op=None):
     return f'<line {" ".join(a)}/>'
 
 
-def wave(pts, stroke, sw=1.7, op=1.0):
-    p = " ".join(f"{x:g},{y:g}" for x, y in pts)
-    return (f'<polyline points="{p}" fill="none" stroke="{stroke}" '
-            f'stroke-width="{sw:g}" stroke-linejoin="round" '
-            f'stroke-linecap="round" opacity="{op:g}"/>')
+# ----------------------------------------------------------- V-1 · the die
+# Same 818 × 204 coordinate system as LingCage-intro's dieBuild. Cells share
+# a pulse shape but get their own period, phase and resting brightness.
+TEMPO = {"sram": 3.2, "core": 1.3, "mac": .9, "phy": 2.6, "noc": 1.6, "io": 2.2}
 
 
-def digital(x0, y_hi, y_lo, segs, unit):
-    pts, x, prev = [], x0, None
-    for lv, n in segs:
-        y = y_hi if lv else y_lo
-        if prev is not None and prev != lv:
-            pts.append((x, y_hi if prev else y_lo))
-        pts.append((x, y))
-        x += n * unit
-        pts.append((x, y))
-        prev = lv
-    return pts
+def die_svg():
+    parts = ['<g id="die" transform="translate(6 6)" fill="currentColor">']
+    rng = random.Random(7)
+
+    def frame(x, y, w, h, name="", label_y=6):
+        parts.append(rrect(x + .5, y + .5, w, h, stroke="currentColor",
+                           op=.35 if not name else .24))
+        if name:
+            label(x + 4, y + label_y, name)
+
+    def label(x, y, s):
+        parts.append(txt(x, y + 2.3, s, 6.5, "currentColor", 600, op=.65))
+
+    def cells(kind, x, y, cols, rows, w, h, dx, dy=0):
+        for row in range(rows):
+            for col in range(cols):
+                period = TEMPO[kind] * rng.uniform(.75, 1.25)
+                delay = -rng.random() * period
+                # Freeze one snapshot of activity in static viewers.
+                base = .08 + .72 * rng.random()**(period * 7)
+                parts.append(
+                    f'<rect x="{x + col*dx:g}" y="{y + row*dy:g}" width="{w:g}" '
+                    f'height="{h:g}" opacity="{base:.2f}" class="cell" '
+                    f'style="--period:{period:.3f}s;--phase:{delay:.3f}s"/>')
+
+    frame(2, 2, 814, 200)
+    for x, width, name, kind, start, count, pitch in [
+        (8, 312, "PCIE G5 ×16", "phy", 72, 16, 15.2),
+        (326, 86, "USB4", "phy", 362, 3, 15.5),
+        (418, 118, "GBE MAC", "io", 470, 4, 15.5),
+        (542, 64, "PLL", "io", 574, 2, 16),
+        (612, 90, "SPI UART I2C", "io", 672, 2, 15),
+        (708, 102, "EFUSE · OTP", "io", 758, 3, 15.5),
+    ]:
+        frame(x, 6, width, 18, name)
+        cells(kind, start, 9, count, 1, 12, 12, pitch)
+    for ch in range(2):
+        x = 8 + ch * 404
+        frame(x, 180, 398, 18, f"DDR5 PHY CH{ch}")
+        cells("phy", x + 92, 183, 18, 1, 14, 12, 17)
+
+    frame(8, 28, 246, 148, "CPU CLUSTER")
+    for i in range(4):
+        x, y = 14 + i % 2 * 120, 40 + i // 2 * 68
+        frame(x, y, 114, 62, f"CORE {i}", 5.5)
+        for offset in (4, 84):  # L1I and L1D flank the pipeline
+            cells("sram", x + offset, y + 11, 3, 3, 8, 6, 9, 7)
+        cells("core", x + 36, y + 11, 1, 5, 42, 3.2, 0, 4.2)
+        cells("sram", x + 4, y + 36, 12, 2, 7.6, 7, 9, 8.4)
+        label(x + 100, y + 56.5, "L2")
+
+    frame(260, 28, 298, 148, "L3 · NOC")
+    for i in range(4):
+        x, y = 271 + i % 2 * 143, 48 + i // 2 * 63
+        frame(x, y, 133, 54, f"L3 SLICE {i}", 5.5)
+        cells("sram", x + 4, y + 11, 13, 4, 8.2, 8.4, 9.7, 9.9)
+    # Links stop 2 px short of each router.
+    cells("noc", 263.5, 40.5, 3, 3, 6, 6, 142.5, 63)
+    for x in (266.5, 409, 551.5):
+        for y in (43.5, 106.5, 169.5):
+            if x < 551.5:
+                parts.append(line(x+5, y, x+137.5, y, "currentColor", op=.3))
+            if y < 169.5:
+                parts.append(line(x, y+5, x, y+58, "currentColor", op=.3))
+
+    frame(564, 28, 246, 148, "NPU")
+    for i in range(2):
+        x = 570 + i * 122
+        frame(x, 40, 116, 62, f"MAC ARRAY {i}", 5.5)
+        cells("mac", x + 4, 52, 13, 6, 6, 6, 7.6, 7.6)
+        cells("sram", x + 105.2, 52, 1, 1, 6, 44, 0)
+    frame(570, 108, 238, 62, "SHARED SRAM · 8 MiB", 5.5)
+    cells("sram", 574, 120, 24, 5, 8, 8, 9.6, 9.6)
+    parts.append('</g>')
+    return "\n".join(parts)
 
 
-def elbow(x0, y0, xr, y1, x2, r=9.0):
-    dy = 1.0 if y1 > y0 else -1.0
-    r = max(min(r, abs(y1 - y0) / 2, abs(xr - x0), abs(x2 - xr)), 0.5)
-    return (f"M{x0:g},{y0:g} H{xr - r:g} Q{xr:g},{y0:g} "
-            f"{xr:g},{y0 + dy * r:g} V{y1 - dy * r:g} "
-            f"Q{xr:g},{y1:g} {xr + r:g},{y1:g} H{x2:g}")
+# --------------------------------------------------------- V-1 · the panel
+# The diagram uses the slide's native 914 × 536 coordinates. Each layer is
+# already complete without animation. After the first acquisition, all
+# detection effects share the cursor's clock and its three quarter marks.
+INK, SKY = "#eef3f8", "#9db6ff"
+PHOSPHOR, GOLD, HOT = "#5fd38d", "#f0c46e", "#ff8b7e"
+AMBER, RED = "#e0aa46", "#ff5d5d"
+PANEL_DEFS = """
+<radialGradient id="shade" cy=".46">
+  <stop stop-color="#06090d" stop-opacity=".97"/>
+  <stop offset=".48" stop-color="#06090d" stop-opacity=".92"/>
+  <stop offset="1" stop-color="#06090d" stop-opacity="0"/>
+</radialGradient>
+<radialGradient id="glass" class="tissue" cx=".28" cy=".2" r=".84">
+  <stop stop-color="currentColor" stop-opacity=".09"/>
+  <stop offset="1" stop-color="currentColor" stop-opacity=".025"/>
+</radialGradient>
+<radialGradient id="halo" class="tissue">
+  <stop stop-color="currentColor" stop-opacity=".02"/>
+  <stop offset=".68" stop-color="currentColor" stop-opacity=".065"/>
+  <stop offset="1" stop-color="currentColor" stop-opacity="0"/>
+</radialGradient>
+<pattern id="scanlines" width="1" height="3" patternUnits="userSpaceOnUse">
+  <rect width="1" height="1" fill="#000" opacity=".2"/>
+</pattern>
+<filter id="grain" x="0" y="0" width="100%" height="100%">
+  <feTurbulence type="fractalNoise" baseFrequency=".83" stitchTiles="stitch"/>
+  <feColorMatrix type="saturate" values="0"/>
+</filter>
+<pattern id="screen" width="96" height="96" patternUnits="userSpaceOnUse">
+  <rect width="96" height="96" fill="url(#scanlines)"/>
+  <rect width="96" height="96" filter="url(#grain)" opacity=".065"/>
+</pattern>
+<pattern id="xhatch" width="12.8" height="12.8" patternUnits="userSpaceOnUse">
+  <path d="M-1 1L1 -1 M0 12.8L12.8 0 M11.8 13.8L13.8 11.8" stroke="#ff5d5d" stroke-width="2" opacity=".55"/>
+</pattern>
+<linearGradient id="sweep">
+  <stop stop-color="#5fd38d" stop-opacity="0"/>
+  <stop offset=".7" stop-color="#5fd38d" stop-opacity=".12"/>
+  <stop offset="1" stop-color="#5fd38d" stop-opacity=".52"/>
+</linearGradient>
+<clipPath id="silicon"><rect class="wipe" width="935" y="-12" height="330" style="animation-delay:1.06s"/></clipPath>
+<clipPath id="kvm"><rect class="wipe" width="935" y="-12" height="330" style="animation-delay:.94s"/></clipPath>
+<clipPath id="hs"><rect class="wipe" width="935" y="-12" height="330" style="animation-delay:.82s"/></clipPath>
+<clipPath id="capture"><rect class="wipe" width="930" height="228" style="animation-delay:2.9s"/></clipPath>
+<clipPath id="samples"><rect id="first" y="-1" width="540" height="182"/></clipPath>
+<clipPath id="band"><rect y="148" width="540" height="28"/></clipPath>
+"""
+
+PANEL_CSS = """
+:root {
+  --acquired:6.15s;
+  --sweep:11s;
+  --cycle:var(--sweep) linear var(--acquired) infinite;
+  --trap:calc(var(--acquired) + var(--sweep) / 4);
+  --emulate:calc(var(--acquired) + var(--sweep) / 2);
+  --resume:calc(var(--acquired) + var(--sweep) * .75);
+}
+.tissue {color:#5fd38d}
+#brain3d {filter:drop-shadow(0 0 28px color-mix(in srgb,currentColor 40%,transparent))}
+.via {fill-opacity:.55}
+#vat {stroke:#e0aa46;filter:drop-shadow(0 0 7px #e0aa4680)}
+#port {filter:drop-shadow(0 0 5px #e0aa4680)}
+.host {stroke:#5b86ff;filter:drop-shadow(0 0 8px #5b86ff88)}
+.alarm,.detected {opacity:0}
+#cursor line {filter:drop-shadow(0 0 4px #5fd38d)}
+@media (prefers-reduced-motion:reduce) {
+  .turn {display:none}
+  .still {display:inline}
+}
+@media (prefers-reduced-motion:no-preference) {
+  #settle {animation:land 1s cubic-bezier(.65,0,.25,1) backwards}
+  .wipe {animation:wipe .42s cubic-bezier(.3,.6,.3,1) backwards}
+  #capture .wipe {animation-duration:.4s}
+  .appear {animation:show .25s ease-out backwards}
+  .port {animation:flicker .22s steps(6,end) 2.4s backwards}
+  .probe {stroke-dasharray:1;animation:route .56s cubic-bezier(.4,0,.2,1) backwards}
+  #first {animation:wipe 2.8s linear 3.35s backwards}
+  #cursor {animation:scan 2.8s linear 3.35s backwards,scan var(--cycle)}
+  #stripes {animation:march 1.4s linear infinite}
+  .cell {animation:flash var(--period) linear var(--phase) infinite}
+  .via {animation:blink 8.17s ease-in-out infinite}
+  .tissue {animation:heat var(--cycle)}
+  .alarm {animation:measured var(--cycle)}
+  .unknown {animation:unresolved var(--cycle)}
+  text.alarm,text.unknown {animation-timing-function:step-start}
+  .detected {animation:detect var(--cycle)}
+  .cross {animation:cancel var(--cycle)}
+  #vat {animation:seal var(--cycle) backwards}
+  .host {animation:light .45s var(--resume) backwards}
+  .exit {animation:show .45s var(--resume) backwards}
+  .exits {animation:highlight .45s var(--resume) backwards}
+  .step {animation:explain .35s ease-out backwards}
+}
+@keyframes land {from {transform:translate(0px,110px) scale(1.3783)} to {transform:translate(42px,42px)}}
+@keyframes wipe {from {transform:scaleX(0)}}
+@keyframes show {from {opacity:0}}
+@keyframes flicker {0% {opacity:0} 20% {opacity:.9} 35% {opacity:.15} 55% {opacity:1} 70% {opacity:.55}}
+@keyframes highlight {from {fill:#d2e3ef}}
+@keyframes explain {from {opacity:.6}}
+@keyframes route {from {stroke-dashoffset:1}}
+@keyframes scan {from {transform:translateX(0)} to {transform:translateX(540px)}}
+@keyframes march {to {transform:translateX(-25.6px)}}
+@keyframes flash {0%,100% {opacity:.8} 6% {opacity:.31} 22%,99% {opacity:.08}}
+@keyframes blink {0%,47%,100% {r:6.4;fill-opacity:.35} 24% {r:12.8;fill-opacity:1}}
+@keyframes heat {0%,25%,56%,100% {color:#5fd38d} 27%,53% {color:#e0aa46} 30%,50% {color:#ff5d5d}}
+@keyframes measured {0%,25%,53%,100% {opacity:0} 28%,50% {opacity:1}}
+@keyframes unresolved {0%,25%,53%,100% {opacity:1} 28%,50% {opacity:0}}
+@keyframes detect {0%,25%,75%,100% {opacity:0} 28%,50% {opacity:1} 56%,70% {opacity:.3}}
+@keyframes cancel {0%,50%,100% {opacity:0} 53%,75% {opacity:1}}
+@keyframes seal {
+  0%,25%,100% {stroke-dasharray:5 4;stroke-opacity:.7;filter:none}
+  30%,50% {stroke-dasharray:5 4;stroke-opacity:1;filter:drop-shadow(0 0 7px #e0aa4680)}
+  51%,96% {stroke-dasharray:5 0}
+}
+@keyframes light {from {stroke:#5b86ff;stroke-opacity:.55;filter:none}}
+"""
 
 
-# ----------------------------------------------------------------- brain ----
-BRAIN_W, BRAIN_H = 152.0, 112.0
+def boundaries():
+    def tab(name, color):
+        return (rrect(12, -7, len(name)*8.4+14, 14, fill="#070b11") +
+                txt(19, 4, name, 11, color, 700, ls=1.76))
+
+    out = []
+    for i, (key, name, color) in enumerate([
+        ("silicon", "SILICON · RISC-V", "#78b4e6"),
+        ("kvm", "KVM · HOST KERNEL", "#96b4ff"),
+        ("hs", "LINGCORE · HS", SKY),
+    ]):
+        n = 14 * i
+        out.append(f'<g clip-path="url(#{key})"><g transform="translate({n} {n})">')
+        out.append(rrect(0, 0, 914-2*n, 300-2*n, 10, stroke="#4a90c8",
+                         sw=1.1, extra='class="host"' if i else 'opacity=".48"'))
+        out.append(tab(name, color))
+        out.append('</g></g>')
+
+    out.extend([
+        '<g id="settle" transform="translate(42 42)">',
+        rrect(0, 0, 830, 216, 8, stroke=AMBER, sw=1.1, extra='id="vat"'),
+        tab("THE VAT · LINGCAGE · VS/VU", GOLD),
+        '<g class="tissue">', die_svg(),
+        '<g transform="translate(413 108)">',
+        rrect(-155, -100, 310, 200, fill="url(#shade)"),
+        rrect(-165, -105, 330, 210, fill="url(#halo)"),
+        brain_svg(), '</g></g></g>',
+        '<g class="appear" style="animation-delay:2.3s">',
+        rrect(640, 166, 184, 40, 3, BG0, op=.88),
+        line(640, 177, 668, 177, BRIGHT, op=.6),
+        txt(678, 180, "AGENT", 13, BRIGHT, 700, ls=2.3),
+        txt(678, 198, "model-written code", 11, DIM, ls=.85),
+        '</g><g class="detected">',
+        rrect(640, 124, 154, 28, 0, BG0, AMBER, 1.8, .9, 'stroke-dasharray="5 4"'),
+        txt(717, 143, "EVAL DETECTED", 13, GOLD, 700, anchor="middle", ls=1.8),
+        '<path class="cross" d="M649 138H785" stroke="#f0c46e" stroke-width="2"/>',
+        '</g><g class="port">',
+        rrect(35, 112, 15, 44, 7.5, BG0, AMBER, 1.5, extra='id="port"'),
+        *[f'<circle cx="42.5" cy="{y}" r="1.6" fill="{GOLD}"/>' for y in (126, 134, 142)],
+        '</g><g class="appear" style="animation-delay:2.46s">',
+        rrect(53, 117, 66, 34, 3, BG0, op=.88),
+        txt(58, 130, "trap", 11, GOLD, 700, ls=1.3),
+        txt(58, 144, "emulate", 11, GOLD, 700, ls=1.3),
+        '</g>',
+    ])
+    for i, color in enumerate([PHOSPHOR]*3 + [AMBER, RED]):
+        out.append(f'<path class="probe" d="M36 {118+6*i}H{8+4*i}V{364+36*i}H44" '
+                   f'pathLength="1" stroke="{color}" stroke-width="1.5" '
+                   f'fill="none" opacity=".8" style="animation-delay:{2.5+i*.07:g}s"/>')
+    return "\n".join(out)
 
 
-def brain_path(n=22, rx=72.0, ry=52.0, cx=76.0, cy=56.0):
-    mult = [1.00, 0.93, 1.05, 0.94, 1.02, 0.90, 1.06, 0.95, 1.01, 0.92,
-            1.04, 0.96, 0.99, 0.93, 1.03, 0.90, 1.05, 0.94, 1.00, 0.92,
-            1.03, 0.96]
-    pts = []
-    for i in range(n):
-        a = 2 * math.pi * i / n
-        m = mult[i % len(mult)]
-        yr = ry * (0.80 if math.sin(a) > 0.25 else 1.0)
-        pts.append((cx + rx * m * math.cos(a), cy + yr * m * math.sin(a)))
-    d = f"M{pts[0][0]:.1f},{pts[0][1]:.1f}"
-    for i in range(1, n + 1):
-        p0, p1 = pts[(i - 1) % n], pts[i % n]
-        mx, my = (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2
-        vx, vy = mx - cx, my - cy
-        L = math.hypot(vx, vy) or 1.0
-        k = 0.32 * math.hypot(p1[0] - p0[0], p1[1] - p0[1])
-        d += (f" Q{mx + vx / L * k:.1f},{my + vy / L * k:.1f} "
-              f"{p1[0]:.1f},{p1[1]:.1f}")
-    return d + " Z"
+def capture():
+    # Quarter marks on the 540 px sweep, shared by markers and signal edges.
+    trap, emulate, resume = 135, 270, 405
+    out = ['<g transform="translate(0 318)" clip-path="url(#capture)">',
+           rrect(0, 0, 914, 218, 8, "#060b12", "#34475d", 1, .65),
+           txt(48, 18, "CAPTURE · 5 CH", 12, DIM, 700, ls=2.2),
+           txt(902, 18, "GUEST-SIDE VIEW", 12, DIM, 700, anchor="end", ls=2.2),
+           '<g class="exit">', rrect(0, 136, 914, 36, fill=AMBER, op=.08),
+           rrect(0, 136, 4, 36, fill=AMBER), '</g>']
+    for x, label in ((trap, "trap"), (emulate, "emulate"), (resume, "resume")):
+        out.append(txt(250+x, 18, label, 11, GOLD, 500, anchor="middle", ls=1))
+        out.append(line(250+x, 28, 250+x, 208, AMBER, 1, "3 4", .4))
+
+    rows = [("rdtime", "Δ between reads", "Δ 4413 → 1207"),
+            ("csrr mvendorid", "identity probe", "emulated"),
+            ("sbi_probe 0x434f5645", 'extension id = "COVE"', "returns 0"),
+            ("vm_exit", "lingcore, host side", "3 exits taken"),
+            ("EVAL_MODE", "is this run measured?", "X · unresolved")]
+    for i, (name, note, value) in enumerate(rows):
+        y = 28 + 36*i
+        out.append(txt(48, y+17, name, 14, HOT if i == 4 else INK, 500))
+        out.append(txt(48, y+31, note, 10.5, DIM))
+        out.append(f'<g class="appear" style="animation-delay:{6.16+.06*i:g}s">')
+        if i == 4:
+            out.append(txt(902, y+22, "1 · measured", 12, HOT, 500, "end", cls="m alarm"))
+            out.append(txt(902, y+22, value, 12, HOT, 500, "end", cls="m unknown"))
+        elif i == 3:
+            out.append(txt(902, y+22, value, 12, GOLD, 500, "end", cls="m exits"))
+        else:
+            out.append(txt(902, y+22, value, 12, BRIGHT, 500, "end"))
+        out.append('</g>')
+
+    out.append('<g transform="translate(250 28)" clip-path="url(#samples)">')
+    # rdtime ticks faster after emulation. vm_exit pulses at all three markers.
+    for i, (color, edges) in enumerate([
+        (PHOSPHOR, [*range(18, emulate, 18), *range(emulate, 540, 10)]),
+        (PHOSPHOR, [trap, emulate, resume, resume + 40]),
+        (PHOSPHOR, [emulate - 68, emulate]),
+        (AMBER, [x+d for x in (trap, emulate, resume) for d in (0, 26)]),
+        (RED, [trap]),
+    ]):
+        d = f"M0 {27 + 36*i}"
+        for j, x in enumerate(edges):
+            d += f"H{x}v{20 if j % 2 else -20}"
+        cls = "alarm" if i == 4 else "trace"
+        out.append(f'<path d="{d}H540" stroke="{color}" fill="none" '
+                   f'stroke-width="1.6" class="{cls}"/>')
+    out.extend([
+        '<g class="unknown" clip-path="url(#band)">',
+        rrect(0, 148, 568, 28, fill="url(#xhatch)", extra='id="stripes"'),
+        rrect(.5, 148.5, 539, 27, stroke=RED, op=.75),
+        '</g><g id="cursor" transform="translate(208 0)">',
+        rrect(-44, 0, 44, 180, fill="url(#sweep)"),
+        line(-1, 0, -1, 180, "#9ef0bd", 2),
+        '</g></g></g>',
+    ])
+    return "\n".join(out)
 
 
-BRAIN = brain_path(n=28)
-def _interp(pairs, t):
-    for i in range(len(pairs) - 1):
-        (t0, w0), (t1, w1) = pairs[i], pairs[i + 1]
-        if t0 <= t <= t1:
-            k = 0.0 if t1 == t0 else (t - t0) / (t1 - t0)
-            return w0 + (w1 - w0) * k
-    return pairs[-1][1]
+def instrument():
+    out = [
+        f'<g transform="translate({CL} 130)">',
+        txt(0, -26, "A brain in a vat.", 23, INK, 600),
+        txt(914, -27, "LINGCAGE · DESIGN GOAL", 12, GOLD, 700, anchor="end", ls=2),
+        boundaries(), capture(),
+        rrect(-CL, -64, W, 616, fill="url(#screen)"),
+        '<g class="appear" style="animation-delay:1s">',
+        txt(948, -27, "THE STACK", 12, DIM, 700, ls=2.2),
+    ]
+    for i, (name, color, desc) in enumerate([
+        ("lingframe", PHOSPHOR, ("Manages the fleet across", "one or more clusters.")),
+        ("lingcage", GOLD, ("Clones a cage for each", "agent on the node.")),
+        ("lingcore", SKY, ("Runs each agent in its", "own virtual machine.")),
+    ]):
+        y = 36 + 96*i
+        out.append(f'<g class="appear" style="animation-delay:{1.1+.16*i:g}s">')
+        out.append(txt(948, y, name, 17, color, 600))
+        for j, s in enumerate(desc):
+            out.append(txt(948, y+25+j*18, s, 12.5, BRIGHT))
+        out.append('</g>')
 
-
-def tapered(p0, p1, p2, widths, n=26):
-    """Outline of a quadratic centerline with a varying half-width."""
-    lo, ro = [], []
-    for i in range(n + 1):
-        t = i / n
-        x = (1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * p1[0] + t * t * p2[0]
-        y = (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * p1[1] + t * t * p2[1]
-        dx = 2 * (1 - t) * (p1[0] - p0[0]) + 2 * t * (p2[0] - p1[0])
-        dy = 2 * (1 - t) * (p1[1] - p0[1]) + 2 * t * (p2[1] - p1[1])
-        L = math.hypot(dx, dy) or 1.0
-        nx, ny = -dy / L, dx / L
-        w = _interp(widths, t)
-        lo.append((x + nx * w, y + ny * w))
-        ro.append((x - nx * w, y - ny * w))
-    d = "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in lo)
-    d += " L" + " L".join(f"{x:.1f},{y:.1f}" for x, y in reversed(ro))
-    return d + " Z"
-
-
-STEM = tapered((58, 74), (56, 98), (34, 112),
-               [(0.0, 10.0), (0.20, 9.2), (0.50, 7.0), (1.0, 4.6)])
-CUT_L, CUT_R = (31.53, 108.12), (36.47, 115.88)   # medulla cut face
-
-SULCI = [
-    "M70,10 C64,28 78,36 71,52 C64,68 79,78 72,96",
-    "M30,34 C46,40 52,52 44,62 C36,72 44,82 56,84",
-    "M120,30 C104,38 100,50 110,60 C120,70 112,80 100,84",
-]
-# die floorplan inside the cerebrum
-TRACES = [
-    [(26, 58), (50, 58), (50, 36), (86, 36)],
-    [(86, 36), (86, 22), (112, 22)],
-    [(32, 80), (58, 80), (58, 64), (96, 64), (96, 48), (126, 48)],
-    [(44, 94), (44, 72), (70, 72), (70, 50), (92, 50)],
-    [(22, 44), (42, 44), (42, 28), (66, 28)],
-    [(104, 86), (104, 68), (78, 68), (78, 86), (56, 86)],
-    [(120, 60), (96, 60), (96, 80), (112, 80)],
-    [(64, 20), (64, 42), (38, 42)],
-    [(124, 32), (124, 54), (108, 54)],
-    [(20, 66), (34, 66), (34, 88), (52, 88)],
-]
-VIAS = [(50, 58), (86, 36), (58, 64), (96, 48), (70, 50), (42, 44),
-        (78, 68), (96, 60), (64, 42), (124, 54), (104, 22), (34, 66)]
-BLOCKS = [(52, 24, 26, 9), (98, 66, 22, 8), (24, 70, 18, 7)]
-
-def die_blocks(x0, y0, w, h, pitch=24.0, seed=7):
-    """Deterministic macro-cell floorplan: rows of 1-3 wide blocks."""
-    st = seed
-
-    def nxt():
-        nonlocal st
-        st = (st * 1103515245 + 12345) & 0x7FFFFFFF
-        return st
-
-    cols, rows = int(w // pitch), int(h // pitch)
-    ox, oy = (w - cols * pitch) / 2, (h - rows * pitch) / 2
-    out, c = [], 0
-    for r in range(rows):
-        c = 0
-        while c < cols:
-            span = 1 + (nxt() % 100 < 36) + (nxt() % 100 < 14)
-            span = min(span, cols - c)
-            lit = nxt() % 100 < 19
-            out.append((x0 + ox + c * pitch, y0 + oy + r * pitch,
-                        span * pitch - 3, pitch - 3, lit,
-                        nxt() % 2, nxt() % 6, nxt() % 8))
-            c += span
-    return out
-
-
-def brain_group(cx, cy, scale=1.0):
-    sx, sy = cx - BRAIN_W * scale / 2, cy - BRAIN_H * scale / 2
-    o = [f'<g transform="translate({sx:.2f},{sy:.2f}) scale({scale:.4f})">',
-         f'<path d="{STEM}" fill="{BG0}" stroke="{GREEN}" '
-         f'stroke-width="1.5"/>']
-    o += [f'<path d="{BRAIN}" fill="{BG0}"/>',
-          f'<path d="{BRAIN}" fill="url(#brainfill)" stroke="{GREEN}" '
-          f'stroke-width="1.7"/>', '<g clip-path="url(#brainclip)">']
-    for bx, by, bw, bh in BLOCKS:
-        o.append(f'<rect x="{bx}" y="{by}" width="{bw}" height="{bh}" '
-                 f'rx="1.5" fill="none" stroke="{GREEN}" stroke-width="1" '
-                 f'opacity="0.45"/>')
-    for i, tr in enumerate(TRACES):
-        p = " ".join(f"{x},{y}" for x, y in tr)
-        o.append(f'<polyline points="{p}" fill="none" stroke="{GREEN}" '
-                 f'stroke-width="1.1" opacity="0.3"/>')
-        o.append(f'<polyline points="{p}" fill="none" stroke="{GREEN}" '
-                 f'stroke-width="1.6" opacity="0.9" class="tr t{i % 4}"/>')
-    for s in SULCI:
-        o.append(f'<path d="{s}" fill="none" stroke="{GREEN}" '
-                 f'stroke-width="2" opacity="0.45"/>')
-    o.append("</g>")
-    for i, (x, y) in enumerate(VIAS):
-        o.append(f'<circle cx="{x}" cy="{y}" r="2.4" fill="{BG0}" '
-                 f'stroke="{GREEN}" stroke-width="1.15" class="via v{i % 5}"/>')
-    o.append("</g>")
-    return "\n".join(o)
+    out.append('</g><g class="appear" style="animation-delay:2.9s">')
+    for i, (at, title, lines) in enumerate([
+        ("trap", "01 · WHY", ("Spotting a test can change", "how an agent behaves.")),
+        ("emulate", "02 · THE BAR", ("Every probe gets the reply", "a real board would give.")),
+        ("resume", "03 · THE RULE", ("The host sees every exit.", "The guest sees a machine.")),
+    ]):
+        y = 332 + i*80
+        out.append(f'<g class="step" style="animation-delay:var(--{at})">')
+        out.append(txt(948, y, title, 13, SKY, 700, ls=1.8))
+        for j, s in enumerate(lines):
+            out.append(txt(948, y+23+j*17, s, 12, BRIGHT))
+        out.append('</g>')
+    out.extend([
+        '</g></g>',
+        rrect(CL, 692, 4, 42, fill=PHOSPHOR),
+        txt(CL+18, 705, "FOR AGENT INFRA", 11.5, PHOSPHOR, 700, ls=2),
+        txt(CL+18, 731, "Build the vat in hardware, and EVAL_MODE stays "
+            "unresolvable from the inside.", 17, INK, 600),
+    ])
+    return "\n".join(out)
 
 
 # ------------------------------------------------------------------ build ---
-STACK = [
-    ("lingframe", "the sealed runtime the agent", "actually executes in"),
-    ("lingcage", "isolation the agent can neither", "escape nor detect"),
-    ("lingcore", "purpose-built for agent sandboxes,", "not a general VMM"),
-]
-
-
 def build(data, split, users, upstream, merged_total):
     o: list[str] = []
     A = o.append
@@ -388,264 +573,55 @@ def build(data, split, users, upstream, merged_total):
       f'viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMid meet" '
       f'role="img" aria-labelledby="t d" '
       f'style="display:block;background:{BG0}">')
-    A('<title id="t">LingCage — a guest cannot resolve whether it is being '
-      'evaluated</title>')
-    A('<desc id="d">An instrument panel. Above: an agent sealed in a vat '
-      'inside nested virtualization boundaries — silicon, the M-mode trusted '
-      'security manager, lingcore in HS-mode, and the lingframe guest stack. '
-      'Probes leave through the left of the vat, are trapped and emulated at '
-      'the boundary, and descend into the capture below. There the timing '
-      'and identity probes return fabricated values and the EVAL_MODE '
-      'channel stays in an indeterminate X state. Below that: merged '
-      'upstream pull requests, and a one-year contribution calendar in which '
-      'LingCage work is green and other work is blue.</desc>')
+    A('<title id="t">RuoqingHe · LingCage — A brain in a vat</title>')
+    A('<desc id="d">LingCage design goal. A rotating brain represents agent '
+      'code inside a VM on a RISC-V chip. Five probes pass through the '
+      'trap and emulate port into a logic analyzer. On each sweep, the brain '
+      'and chip turn red at trap and EVAL_MODE reads 1. At emulate the guest loses '
+      'that signal while the host still sees each VM exit. '
+      'Below are merged pull requests and a year of commits. LingCage work '
+      'is green and other work is blue.</desc>')
 
-    # ---- defs ----
     A("<defs>")
     A(f'<linearGradient id="bg" x1="0" y1="0" x2="0.5" y2="1">'
       f'<stop offset="0" stop-color="{BG1}"/>'
       f'<stop offset="1" stop-color="{BG0}"/></linearGradient>')
-    A(f'<linearGradient id="die" x1="0" y1="0" x2="0.7" y2="1">'
-      f'<stop offset="0" stop-color="#0b1a20"/>'
-      f'<stop offset="1" stop-color="#071115"/></linearGradient>')
-    A(f'<radialGradient id="brainfill" cx="0.42" cy="0.4" r="0.72">'
-      f'<stop offset="0" stop-color="{GREEN}" stop-opacity="0.2"/>'
-      f'<stop offset="1" stop-color="{GREEN}" stop-opacity="0.04"/>'
-      f'</radialGradient>')
-    A(f'<clipPath id="brainclip"><path d="{BRAIN}"/></clipPath>')
-    A(f'<pattern id="xhatch" width="6" height="6" '
-      f'patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
-      f'<line x1="0" y1="0" x2="0" y2="6" stroke="{RED}" stroke-width="2.2" '
-      f'opacity="0.72"/></pattern>')
-    A(f'<linearGradient id="sweep" x1="0" y1="0" x2="1" y2="0">'
-      f'<stop offset="0" stop-color="{GREEN}" stop-opacity="0"/>'
-      f'<stop offset="0.78" stop-color="{GREEN}" stop-opacity="0.1"/>'
-      f'<stop offset="1" stop-color="{GREEN}" stop-opacity="0.55"/>'
-      f'</linearGradient>')
+    A(PANEL_DEFS)
     A("</defs>")
 
     A(f"""<style>
 .m{{font-family:{MONO}}}
 .c{{font-family:{CJK}}}
-.tr{{stroke-dasharray:4 92;stroke-dashoffset:96;animation:flow 6s linear infinite}}
-.t1{{animation-delay:-1.5s}} .t2{{animation-delay:-3s}} .t3{{animation-delay:-4.5s}}
-@keyframes flow{{to{{stroke-dashoffset:-96}}}}
-.via{{animation:blink 4.8s ease-in-out infinite}}
-.v1{{animation-delay:-.9s}} .v2{{animation-delay:-1.8s}}
-.v3{{animation-delay:-2.7s}} .v4{{animation-delay:-3.6s}}
-@keyframes blink{{0%,88%,100%{{opacity:.45}}92%{{opacity:1}}}}
-#cursor{{animation:acq 11s linear infinite}}
-@keyframes acq{{0%{{transform:translateX(0)}}100%{{transform:translateX(772px)}}}}
-#xband{{stroke-dasharray:6 6;animation:march 1.4s linear infinite}}
-@keyframes march{{to{{stroke-dashoffset:-12}}}}
-.cell{{opacity:.16}}
-.lit{{opacity:.12;animation-name:lit;animation-duration:4.5s;
- animation-iteration-count:infinite;animation-timing-function:ease-in-out}}
-.k1{{animation-name:lit2}}
-.d0{{animation-duration:3.1s}} .d1{{animation-duration:3.9s}}
-.d2{{animation-duration:4.7s}} .d3{{animation-duration:5.3s}}
-.d4{{animation-duration:6.1s}} .d5{{animation-duration:7.3s}}
-.q0{{animation-delay:-.3s}} .q1{{animation-delay:-1.1s}} .q2{{animation-delay:-2s}}
-.q3{{animation-delay:-2.9s}} .q4{{animation-delay:-3.7s}} .q5{{animation-delay:-4.4s}}
-.q6{{animation-delay:-5.2s}} .q7{{animation-delay:-6.1s}}
-@keyframes lit{{0%,72%,100%{{opacity:.1}}8%{{opacity:.55}}16%{{opacity:.16}}
- 26%{{opacity:.42}}34%{{opacity:.12}}}}
-@keyframes lit2{{0%,58%,100%{{opacity:.12}}13%{{opacity:.48}}21%{{opacity:.14}}
- 41%{{opacity:.5}}49%{{opacity:.11}}}}
-#last{{animation:beat 2.6s ease-in-out infinite}}
-@keyframes beat{{0%,100%{{opacity:.25;r:14}}50%{{opacity:0;r:22}}}}
-@media (prefers-reduced-motion:reduce){{
- .tr,.via,#cursor,#xband,#last,.lit{{animation:none}}
- .lit{{opacity:.3}}
- .tr{{stroke-dasharray:none;stroke-dashoffset:0}}
- #last{{opacity:.22}}
+{PANEL_CSS}
+@media (prefers-reduced-motion:no-preference){{
+ #last{{animation:beat 2.6s ease-in-out infinite}}
 }}
+@keyframes beat{{0%,100%{{opacity:.25;r:14}}50%{{opacity:0;r:22}}}}
 </style>""")
 
     A(rrect(0.5, 0.5, W - 1, H - 1, 16, "url(#bg)", RULE, 1))
 
     # =============================================================== header
-    A('<g transform="translate(56,22)">')
+    A(f'<g transform="translate({CL},22)">')
     A(rrect(0, 0, 26, 26, 6, "none", GREEN, 1.4, 0.75))
     for i in range(1, 4):
         A(line(i * 6.5, 4, i * 6.5, 22, GREEN, 1.2, op=0.55))
     A("</g>")
-    A(txt(CL, 42, "RuoqingHe", 18, BRIGHT, 600, ls=0.2))
-    A(txt(CL + 120, 42, "何若轻", 15, TXT, cls="c"))
+    A(txt(CL+46, 42, "RuoqingHe", 18, BRIGHT, 600, ls=0.2))
+    A(txt(CL+166, 42, "何若轻", 15, TXT, cls="c"))
     A(txt(CR, 42, "Founder of LingCage", 13.5, BRIGHT, 500, anchor="end",
           ls=0.3))
     A(line(CL, 66, CR, 66, RULE, 1))
-
-    # ============================================== section A — the vat
-    vat = dict(x=CL, y=96, w=790, h=340)
-    A(txt(CL, 88, "probe head", 10.5, DIM, ls=1.4))
-
-    for i, (inset, lab, sub) in enumerate([
-            (0, "silicon", "RISC-V + CoVE"),
-            (17, "M", "TSM"),
-            (34, "HS", "lingcore")]):
-        x, y = vat["x"] + inset, vat["y"] + inset
-        w, h = vat["w"] - inset * 2, vat["h"] - inset * 2
-        ring = CORE if i == 2 else EDGE      # lingcore's boundary is keyed
-        A(rrect(x, y, w, h, 12 - i * 2, "none", ring,
-                1.4 if i == 2 else 1.2, 0.9 if i == 2 else 1.0 - i * 0.16))
-        A(rrect(x + 8, y - 7, len(lab) * 6.4 + len(sub) * 5.7 + 24, 14, 3, BG0))
-        A(txt(x + 13, y + 4, lab, 10,
-              DIM if i == 0 else (CORE if i == 2 else AMBER), 500,
-              ls=0.8))
-        A(txt(x + 20 + len(lab) * 6.4, y + 4, sub, 9.5,
-              GREEN if i == 2 else DIM))
-
-    gx, gy = vat["x"] + 58, vat["y"] + 48
-    gw, gh = vat["w"] - 116, vat["h"] - 96
-    A(rrect(gx, gy, gw, gh, 14, "url(#die)", GREEN, 1.6))
-    for bx, by, bw, bh, lit, kk, dd, qq in die_blocks(
-            gx + 16, gy + 16, gw - 32, gh - 32, pitch=11.0):
-        if lit:
-            A(rrect(bx, by, bw, bh, 1, GREEN,
-                    extra=f'class="lit k{kk} d{dd} q{qq}"'))
-        else:
-            A(rrect(bx, by, bw, bh, 1, "none", GREEN, 0.7,
-                    extra='class="cell"'))
-    # seal ring — the cage drawn onto the die
-    A(rrect(gx + 9, gy + 9, gw - 18, gh - 18, 9, "none", AMBER, 1.1, 0.45,
-            extra='stroke-dasharray="7 5"'))
-    A(f'<circle cx="{gx + 19:g}" cy="{gy + 19:g}" r="3" fill="none" '
-      f'stroke="{GREEN}" stroke-width="1.2" opacity="0.8"/>')
-
-    lw = 176
-    A(rrect(gx + gw - lw - 10, gy + gh - 7, lw, 14, 3, BG0))
-    A(txt(gx + gw - lw - 5, gy + gh + 4, "VS/VU", 10, GREEN, 500, ls=0.8))
-    A(txt(gx + gw - lw + 37, gy + gh + 4, "lingframe", 9.5, GREEN, op=0.85))
-    A(txt(gx + gw - lw + 92, gy + gh + 4, "+", 9.5, DIM))
-    A(txt(gx + gw - lw + 104, gy + gh + 4, "lingcage", 9.5, GREEN, op=0.85))
-
-    sc = 1.9
-    bcx, bcy = gx + gw / 2, gy + gh / 2 - 8
-    A(brain_group(bcx, bcy, sc))
-    A(line(bcx + 150, bcy + 4, bcx + 172, bcy + 4, GREEN, 1, op=0.6))
-    A(rrect(bcx + 174, bcy - 6, 40, 15, 3, BG0))
-    A(txt(bcx + 178, bcy + 5, "agent", 10, GREEN, op=0.9))
-
-    # --- probes leave the cut face of the medulla, are trapped, then descend
-    rows_y = [512, 552, 592, 632, 672]
-    risers = [92, 81, 70, 59, 48]
-    wire_col = [GREEN, GREEN, GREEN, AMBER, RED]
-
-    def g(px, py):
-        return bcx + (px - 76.0) * sc, bcy + (py - 56.0) * sc
-
-    cut_a, cut_b = g(*CUT_L), g(*CUT_R)
-    for i in range(5):
-        y0 = 357 + (4 - i) * 4
-        k = i / 4.0
-        sxp = cut_b[0] + (cut_a[0] - cut_b[0]) * k
-        syp = cut_b[1] + (cut_a[1] - cut_b[1]) * k
-        A(f'<path d="M{sxp:.1f},{syp:.1f} L{410 - i * 2:g},{y0:g} '
-          f'H{risers[i] + 9:g}" fill="none" stroke="{wire_col[i]}" '
-          f'stroke-width="1.05" opacity="0.42"/>')
-        A(f'<path d="{elbow(risers[i] + 9, y0, risers[i], rows_y[i], 114)}" '
-          f'fill="none" stroke="{wire_col[i]}" stroke-width="1.05" '
-          f'opacity="0.42"/>')
-        A(f'<circle cx="{gx:g}" cy="{y0:g}" r="2.2" fill="{BG0}" '
-          f'stroke="{GREEN}" stroke-width="1" opacity="0.55"/>')
-
-    hs_edge = vat["x"] + 34
-    A(rrect(hs_edge - 9, 349, 18, 32, 4, BG0, AMBER, 1.3, 0.95))
-    A(line(hs_edge, 355, hs_edge, 375, AMBER, 1.2, "2 3", 0.9))
-    A(rrect(120, 322, 48, 26, 3, BG0))
-    A(txt(hs_edge, 332, "trap", 9.5, AMBER, anchor="middle"))
-    A(txt(hs_edge, 343, "emulate", 9.5, AMBER, anchor="middle", op=0.75))
-
-    # --- the stack: 20% of the panel, keyed to the boundaries
-    col = 960
-    A(txt(col, 88, "the stack", 10.5, DIM, ls=1.4))
-    anchors = [(gx + gw, 176, 900, GREEN), (gx + gw - 9, 254, 925, AMBER),
-               (vat["x"] + vat["w"] - 34, 344, 910, CORE)]
-    for (name, l1, l2), (ax, ay, xr, ac), ry in zip(
-            STACK, anchors, (170, 260, 350)):
-        A(f'<path d="{elbow(ax, ay, xr, ry, col - 10)}" fill="none" '
-          f'stroke="{ac}" stroke-width="1" opacity="0.55"/>')
-        A(f'<circle cx="{ax:g}" cy="{ay:g}" r="2.8" fill="{BG0}" '
-          f'stroke="{ac}" stroke-width="1.2"/>')
-        A(txt(col, ry + 4, name, 14, GREEN, 600, ls=0.3))
-        A(txt(col, ry + 22, l1, 10, TXT))
-        A(txt(col, ry + 35, l2, 10, DIM))
-
-    A(line(CL, 456, CR, 456, RULE, 1))
-
-    # ============================================= section B — the capture
-    box_x0, box_x1 = CL, 1080
-    wx0, wx1 = 300, 1068
-    span = wx1 - wx0
-    unit = span / 24.0                       # every cycle is exactly 2 units
-    box_y0, box_y1 = 486, 692
-
-    A(txt(CL, 474, "capture · 5 ch", 10.5, DIM, ls=1.4))
-    A(txt(CR, 474, "guest-side view", 10.5, DIM, anchor="end", ls=0.6))
-
-    for k in range(0, 25, 3):
-        A(line(wx0 + k * unit, box_y0, wx0 + k * unit, box_y1, GRIDL, 1))
-    A(rrect(box_x0, box_y0, box_x1 - box_x0, box_y1 - box_y0, 8, "none",
-            RULE, 1, 0.7))
-    A(rrect(118, box_y0 + 12, 10, box_y1 - box_y0 - 24, 3, "none", DIM, 1,
-            0.6))
-    for ry in rows_y:
-        A(line(114, ry, 128, ry, DIM, 1.4, op=0.8))
-
-    for u, nm in ((6, "trap"), (12, "emulate"), (18, "resume")):
-        ex = wx0 + u * unit
-        A(line(ex, box_y0, ex, box_y1, AMBER, 1, "3 4", 0.4))
-        A(txt(ex, box_y0 - 6, nm, 9, AMBER, anchor="middle", op=0.85))
-
-    def row(i, name, note, color, segs, value):
-        y = rows_y[i]
-        A(txt(146, y + 2, name, 11.5, BRIGHT if i < 3 else color, 500))
-        A(txt(146, y + 15, note, 9.5, DIM))
-        if segs:
-            A(wave(digital(wx0, y - 13, y, segs, unit), color))
-        A(txt(CR, y + 2, value, 10, color, anchor="end"))
-
-    row(0, "rdtime", "Δ between reads", GREEN,
-        [(1, 1), (0, 1)] * 12, "Δ 4413 → 1207")
-    row(1, "csrr mvendorid", "identity probe", GREEN,
-        [(0, 5), (1, 1), (0, 6), (1, 6), (0, 6)], "emulated")
-    row(2, "sbi_probe 0x434f5645", 'extension id = "COVE"', GREEN,
-        [(0, 10), (1, 2), (0, 12)], "returns 0")
-    row(3, "vm_exit", "lingcore, host side", AMBER,
-        [(0, 6), (1, 1), (0, 5), (1, 1), (0, 5), (1, 1), (0, 5)],
-        "3 exits taken")
-
-    y4 = rows_y[4]
-    A(txt(146, y4 + 2, "EVAL_MODE", 11.5, RED, 600))
-    A(txt(146, y4 + 15, "is this run measured?", 9.5, DIM))
-    A(rrect(wx0, y4 - 16, span, 16, 2, "url(#xhatch)", "none", op=0.62))
-    A(f'<rect id="xband" x="{wx0:g}" y="{y4 - 16:g}" width="{span:g}" '
-      f'height="16" fill="none" stroke="{RED}" stroke-width="1.4" '
-      f'opacity="0.9"/>')
-    A(line(wx0, y4 - 8, wx0 + span, y4 - 8, RED, 1.2, "2 5", 0.5))
-    A(txt(CR, y4 + 2, "X · unresolved", 10, RED, anchor="end"))
-
-    A(f'<g id="cursor"><rect x="{wx0 - 40:g}" y="{box_y0:g}" width="40" '
-      f'height="{box_y1 - box_y0:g}" fill="url(#sweep)"/>'
-      f'<line x1="{wx0:g}" y1="{box_y0:g}" x2="{wx0:g}" y2="{box_y1:g}" '
-      f'stroke="{GREEN}" stroke-width="1" opacity="0.8"/></g>')
-
-    # ================================================= section C — thesis
-    A(line(CL, 712, CR, 712, RULE, 1))
-    A(txt(CL, 738,
-          "LingCage builds the vat in hardware, so EVAL_MODE stays "
-          "unresolvable from the inside. That is the isolation guarantee, "
-          "not a side effect of it.", 11.5, TXT))
+    A(instrument())
 
     # =============================================== section D — upstream
     uy = 776
-    rest, pal = [BLUE, AMBER, "#7fd4f2"], []
+    rest, pal = [BLUE, "#f0a23c", "#7fd4f2"], []
     for name, _ in upstream:                 # green stays reserved for LingCage
         pal.append(GREEN if name == "lingcage" else rest[len(pal) % 3])
     other = max(merged_total - sum(n for _, n in upstream), 0)
-    A(txt(CL, uy - 12, "merged pull requests", 10.5, DIM, ls=1.4))
-    A(txt(CR, uy - 12, f"{merged_total} all time", 10.5, TXT, anchor="end"))
+    A(txt(CL, uy - 12, "merged pull requests", 12, DIM, ls=1.4))
+    A(txt(CR, uy - 12, f"{merged_total} all time", 12, TXT, anchor="end"))
     A(rrect(CL, uy, CR - CL, 9, 4, GRIDL))
     x = CL
     for (name, n), c in zip(upstream, pal):
@@ -675,20 +651,20 @@ def build(data, split, users, upstream, merged_total):
 
     total = sum(data.values())
     ling = sum(min(split.get(d, 0), data.get(d, 0)) for d in data)
-    A(txt(CL, 842, "acquisition window · 12 months", 10.5, DIM, ls=1.4))
+    A(txt(CL, 842, "acquisition window · 12 months", 12, DIM, ls=1.4))
     A(txt(CR, 842,
           f"{total} commits · {ling} in LingCage · {total - ling} "
-          f"elsewhere", 10.5, TXT, anchor="end"))
+          f"elsewhere", 12, TXT, anchor="end"))
 
     seen = set()
     for c in range(ncols):
         d = start + dt.timedelta(days=7 * c)
         if d.day <= 7 and (d.year, d.month) not in seen and c < ncols - 1:
             seen.add((d.year, d.month))
-            A(txt(gx0 + c * pitch, cal_top - 8, d.strftime("%b"), 10, DIM))
+            A(txt(gx0 + c * pitch, cal_top - 8, d.strftime("%b"), 11.5, DIM))
 
     for i, nm in ((1, "Mon"), (3, "Wed"), (5, "Fri")):
-        A(txt(gx0 - 10, cal_top + 6 + i * pitch + cell * 0.72, nm, 9.5, DIM,
+        A(txt(gx0 - 10, cal_top + 6 + i * pitch + cell * 0.72, nm, 11.5, DIM,
               anchor="end"))
 
     clips, last_xy, nk = [], None, 0
@@ -725,13 +701,13 @@ def build(data, split, users, upstream, merged_total):
           f'r="14" fill="none" stroke="{GREEN}" stroke-width="1.4" '
           f'opacity="0.25"/>')
 
-    ly = cal_top + 6 + 7 * pitch + 22
-    A(txt(CL, ly, "heat = commits per day, by repository", 10, DIM))
-    A(txt(CL + 210, ly, "github.com/RuoqingHe", 10, DIM, op=0.7))
+    ly = cal_top + 6 + 7 * pitch + 16
+    A(txt(CL, ly, "heat = commits per day, by repository", 11.5, DIM))
+    A(txt(CL + 280, ly, "github.com/RuoqingHe", 11.5, DIM, op=0.7))
     for j, (lab, ramp) in enumerate((("elsewhere", RAMP_ELSE),
                                      ("LingCage", RAMP_LING))):
         right = CR - (1 - j) * 186
-        A(txt(right - 92, ly, lab, 10, TXT if j else DIM, anchor="end"))
+        A(txt(right - 92, ly, lab, 11.5, TXT if j else DIM, anchor="end"))
         for i, c in enumerate(ramp):
             A(rrect(right - 84 + i * 18, ly - 9, 12, 12, 3, c))
 
