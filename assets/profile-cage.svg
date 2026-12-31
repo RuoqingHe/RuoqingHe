@@ -2705,7 +2705,7 @@
 <text x="582.9" y="804" class="m" font-size="11" fill="#8794a6">other   15</text>
 <line x1="28" y1="824" x2="1172" y2="824" stroke="#17242f" stroke-width="1"/>
 <text x="28" y="842" class="m" font-size="12" fill="#8794a6" letter-spacing="1.4">acquisition window · 12 months</text>
-<text x="1172" y="842" class="m" font-size="12" fill="#a6b6cc" text-anchor="end">806 commits · 285 in LingCage · 521 elsewhere</text>
+<text x="1172" y="842" class="m" font-size="12" fill="#a6b6cc" text-anchor="end">910 commits · 285 in LingCage · 625 elsewhere</text>
 <text x="83.0189" y="860" class="m" font-size="11.5" fill="#8794a6">Jan</text>
 <text x="167.094" y="860" class="m" font-size="11.5" fill="#8794a6">Feb</text>
 <text x="251.17" y="860" class="m" font-size="11.5" fill="#8794a6">Mar</text>
@@ -2721,7 +2721,6 @@
 <text x="52" y="907.272" class="m" font-size="11.5" fill="#8794a6" text-anchor="end">Mon</text>
 <text x="52" y="949.31" class="m" font-size="11.5" fill="#8794a6" text-anchor="end">Wed</text>
 <text x="52" y="991.348" class="m" font-size="11.5" fill="#8794a6" text-anchor="end">Fri</text>
-<rect x="62" y="916.038" width="17.0189" height="17.0189" rx="3.5" fill="#0e1821" opacity="0.9"/>
 <rect x="62" y="937.057" width="17.0189" height="17.0189" rx="3.5" fill="#0e1821" opacity="0.9"/>
 <rect x="62" y="958.075" width="17.0189" height="17.0189" rx="3.5" fill="#0e1821" opacity="0.9"/>
 <rect x="62" y="979.094" width="17.0189" height="17.0189" rx="3.5" fill="#0e1821" opacity="0.9"/>
@@ -3106,7 +3105,8 @@
 <rect x="1154.98" y="903.528" width="17.0189" height="8.50943" rx="0" fill="#157159" clip-path="url(#k19)"/>
 <rect x="1154.98" y="916.038" width="17.0189" height="17.0189" rx="3.5" fill="#17343c"/>
 <rect x="1154.98" y="937.057" width="17.0189" height="17.0189" rx="3.5" fill="#17343c"/>
-<circle id="last" cx="1163.49" cy="945.57" r="14" fill="none" stroke="#35d69f" stroke-width="1.4" opacity="0.25"/>
+<rect x="1154.98" y="958.075" width="17.0189" height="17.0189" rx="3.5" fill="#17343c"/>
+<circle id="last" cx="1163.49" cy="966.58" r="14" fill="none" stroke="#35d69f" stroke-width="1.4" opacity="0.25"/>
 <text x="28" y="1037.13" class="m" font-size="11.5" fill="#8794a6">heat = commits per day, by repository</text>
 <text x="308" y="1037.13" class="m" font-size="11.5" fill="#8794a6" opacity="0.7">github.com/RuoqingHe</text>
 <text x="894" y="1037.13" class="m" font-size="11.5" fill="#8794a6" text-anchor="end">elsewhere</text>
